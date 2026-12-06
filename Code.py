@@ -5,7 +5,9 @@ import py5
 
 DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lauf_daten.txt")
 FRAGEN = ["Aktuelle 2km-Zeit (mm:ss):", "Zielzeit (mm:ss):", "Neuer Lauf (mm:ss):"]
-# Buttons und Dialog: (x, y, Breite, Höhe)
+# Fenster, Zoom und Button/Dialogfelder
+BREITE, HOEHE = (500, 320)
+ZOOM = 1.6 # Statt nun manuell alle Felder anzupassen
 BTN_HISTORIE = (250, 10, 130, 28)
 BTN_NEUSTART = (395, 10, 95, 28)
 DLG_JA = (120, 170, 100, 35)
@@ -85,7 +87,8 @@ def bestaetigen():
 
 def im_feld(feld):
     x, y, w, h = feld
-    return x <= py5.mouse_x <= x + w and y <= py5.mouse_y <= y + h
+    mx, my = py5.mouse_x / ZOOM, py5.mouse_y / ZOOM
+    return x <= mx <= x + w and y <= my <= y + h
 
 
 def button(feld, beschriftung, farbe):
@@ -161,7 +164,7 @@ def zeichne_historie():
 
 def zeichne_dialog():
     py5.fill(0, 150)
-    py5.rect(0, 0, 500, 320)  # Hintergrund abdunkeln
+    py5.rect(0, 0,BREITE, HOEHE)  # Hintergrund abdunkeln
     py5.fill(255)
     py5.rect(100, 100, 300, 130)
     py5.fill(0)
@@ -170,15 +173,16 @@ def zeichne_dialog():
     button(DLG_NEIN, "Nein", (80, 180, 60))
 
 
-# ---------- Hauptfunktionen von py5 ----------
+# Hauptfunktionen
 def setup():
-    py5.size(500, 320)
+    py5.size(int(BREITE * ZOOM), int(HOEHE * ZOOM))
     py5.text_size(18)
     laden()
 
 
 def draw():
     py5.background(245)
+    py5.scale(ZOOM)
     if ansicht == "eingabe":
         zeichne_eingabe()
     else:
