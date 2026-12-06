@@ -7,7 +7,7 @@ DATEI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lauf_daten.txt
 FRAGEN = ["Aktuelle 2km-Zeit (mm:ss):", "Zielzeit (mm:ss):", "Neuer Lauf (mm:ss):"]
 # Fenster, Zoom und Button/Dialogfelder
 BREITE, HOEHE = (500, 320)
-ZOOM = 1.6 # Statt nun manuell alle Felder anzupassen
+ZOOM = 2.0 # Statt nun manuell alle Felder anzupassen
 BTN_HISTORIE = (250, 10, 130, 28)
 BTN_NEUSTART = (395, 10, 95, 28)
 DLG_JA = (120, 170, 100, 35)
