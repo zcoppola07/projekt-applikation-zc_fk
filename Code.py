@@ -12,6 +12,7 @@ BTN_HISTORIE = (250, 10, 130, 28)
 BTN_NEUSTART = (395, 10, 95, 28)
 DLG_JA = (120, 170, 100, 35)
 DLG_NEIN = (280, 170, 100, 35)
+KOPF_HOEHE = 48
 # Farbpalette dunkel
 HINTERGRUND = (15, 23, 42)
 KARTE       = (30, 41, 59)
@@ -109,7 +110,6 @@ def button(feld, beschriftung, farbe):
 
 def zeichne_eingabe():
     py5.fill(*TEXT)
-    py5.text("2km Lauf-Tracker", 20, 35)
     py5.text(FRAGEN[min(len(zeiten), 2)], 20, 80)
     py5.text(eingabe + "|", 20, 112)
     py5.fill(*AKZENT)
@@ -125,7 +125,6 @@ def zeichne_eingabe():
 
 def zeichne_historie():
     py5.fill(*TEXT)
-    py5.text("Running-History", 20, 35)
     if len(zeiten) < 2:
         py5.text("Noch keine Daten.", 20, 80)
         return
@@ -178,7 +177,15 @@ def zeichne_dialog():
     py5.text("Wirklich alles löschen?", 130, 140)
     button(DLG_JA, "Ja", FEHLER)
     button(DLG_NEIN, "Nein", ERFOLG)
-
+def zeichne_kopfleiste():
+    py5.fill(*KARTE)
+    py5.rect(0, 0, BREITE, KOPF_HOEHE)
+    py5.fill(*AKZENT)
+    py5.rect(0, KOPF_HOEHE, BREITE, 2)  # Akzentlinie unter der Leiste
+    py5.fill(*TEXT)
+    py5.text("2km Lauf-Tracker" if ansicht == "eingabe" else "Running-History", 20, 30)
+    button(BTN_HISTORIE, "Zurück" if ansicht == "historie" else "Running-History", AKZENT)
+    button(BTN_NEUSTART, "Neustart", FEHLER)
 
 # Hauptfunktionen
 def setup():
@@ -196,8 +203,7 @@ def draw():
     else:
         zeichne_historie()
     py5.no_stroke()
-    button(BTN_HISTORIE, "Zurück" if ansicht == "historie" else "Running-History", AKZENT)
-    button(BTN_NEUSTART, "Neustart", (FEHLER))
+    zeichne_kopfleiste()
     if bestaetigung:
         zeichne_dialog()
 
