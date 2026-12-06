@@ -175,8 +175,8 @@ def zeichne_dialog():
     py5.rect(100, 100, 300, 130)
     py5.fill(*TEXT)
     py5.text("Wirklich alles löschen?", 130, 140)
-    button(DLG_JA, "Ja", FEHLER)
-    button(DLG_NEIN, "Nein", ERFOLG)
+    button(DLG_JA, "Ja", ERFOLG)
+    button(DLG_NEIN, "Nein", FEHLER)
 def zeichne_kopfleiste():
     py5.fill(*KARTE)
     py5.rect(0, 0, BREITE, KOPF_HOEHE)
