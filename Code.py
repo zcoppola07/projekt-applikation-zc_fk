@@ -12,7 +12,14 @@ BTN_HISTORIE = (250, 10, 130, 28)
 BTN_NEUSTART = (395, 10, 95, 28)
 DLG_JA = (120, 170, 100, 35)
 DLG_NEIN = (280, 170, 100, 35)
-
+# Farbpalette dunkel
+HINTERGRUND = (15, 23, 42)
+KARTE       = (30, 41, 59)
+TEXT        = (241, 245, 249)
+AKZENT      = (56, 189, 248)
+ERFOLG      = (52, 211, 153)
+FEHLER      = (248, 113, 113)
+NEUTRAL     = (51, 65, 85)
 zeiten = []    # [Start, Ziel, Lauf 1, Lauf 2, ...] in Sekunden
 eingabe = ""
 meldung = ""
@@ -94,30 +101,30 @@ def im_feld(feld):
 def button(feld, beschriftung, farbe):
     py5.fill(*farbe)
     py5.rect(*feld)
-    py5.fill(255)
+    py5.fill(*HINTERGRUND)
     py5.text_size(14)
     py5.text(beschriftung, feld[0] + 12, feld[1] + feld[3] - 9)
     py5.text_size(18)
 
 
 def zeichne_eingabe():
-    py5.fill(0)
+    py5.fill(*TEXT)
     py5.text("2km Lauf-Tracker", 20, 35)
     py5.text(FRAGEN[min(len(zeiten), 2)], 20, 80)
     py5.text(eingabe + "|", 20, 112)
-    py5.fill(30, 90, 160)
+    py5.fill(*AKZENT)
     py5.text(meldung, 20, 150)
     if len(zeiten) >= 2:
-        py5.fill(220)
+        py5.fill(*NEUTRAL)
         py5.rect(20, 185, 460, 25)
-        py5.fill(80, 180, 60)
+        py5.fill(*ERFOLG)
         py5.rect(20, 185, 460 * fortschritt(), 25)
-        py5.fill(0)
+        py5.fill(*TEXT)
         py5.text(f"{txt(zeiten[0])} -> {txt(zeiten[1])}   Läufe: {len(zeiten) - 2}", 20, 240)
 
 
 def zeichne_historie():
-    py5.fill(0)
+    py5.fill(*TEXT)
     py5.text("Running-History", 20, 35)
     if len(zeiten) < 2:
         py5.text("Noch keine Daten.", 20, 80)
@@ -134,13 +141,13 @@ def zeichne_historie():
     def y_pos(t):  # schnellere Zeit = weiter oben
         return py5.remap(t, tief, hoch, y0, y1)
 
-    py5.stroke(0)
+    py5.no_stroke()
     py5.line(x0, y0, x0, y1)
     py5.line(x0, y1, x1, y1)
-    py5.stroke(80, 180, 60)  # Ziellinie
+    py5.stroke(*ERFOLG)  # Ziellinie
     py5.line(x0, y_pos(ziel), x1, y_pos(ziel))
 
-    py5.stroke(30, 90, 160)  # Verlauf
+    py5.stroke(*AKZENT)  # Verlauf
     py5.stroke_weight(2)
     py5.no_fill()
     py5.begin_shape()
@@ -149,15 +156,15 @@ def zeichne_historie():
     py5.end_shape()
 
     py5.stroke_weight(1)
-    py5.stroke(0)
+    py5.stroke(*TEXT)
     py5.text_size(12)
     for i, t in enumerate(werte):
-        py5.fill(30, 90, 160)
+        py5.fill(*ERFOLG)
         py5.circle(x_pos(i), y_pos(t), 8)
-        py5.fill(0)
+        py5.fill(*TEXT)
         py5.text(txt(t), x_pos(i) - 12, y_pos(t) - 10)
         py5.text("S" if i == 0 else str(i), x_pos(i) - 3, y1 + 16)
-    py5.fill(80, 180, 60)
+    py5.fill(*ERFOLG)
     py5.text(f"Ziel {txt(ziel)}", x0 + 5, y_pos(ziel) - 5)
     py5.text_size(18)
 
@@ -165,12 +172,12 @@ def zeichne_historie():
 def zeichne_dialog():
     py5.fill(0, 150)
     py5.rect(0, 0,BREITE, HOEHE)  # Hintergrund abdunkeln
-    py5.fill(255)
+    py5.fill(*KARTE)
     py5.rect(100, 100, 300, 130)
-    py5.fill(0)
+    py5.fill(*TEXT)
     py5.text("Wirklich alles löschen?", 130, 140)
-    button(DLG_JA, "Ja", (200, 60, 60))
-    button(DLG_NEIN, "Nein", (80, 180, 60))
+    button(DLG_JA, "Ja", FEHLER)
+    button(DLG_NEIN, "Nein", ERFOLG)
 
 
 # Hauptfunktionen
@@ -181,14 +188,16 @@ def setup():
 
 
 def draw():
-    py5.background(245)
+    py5.background(*HINTERGRUND)
     py5.scale(ZOOM)
+    py5.no_stroke()
     if ansicht == "eingabe":
         zeichne_eingabe()
     else:
         zeichne_historie()
-    button(BTN_HISTORIE, "Zurück" if ansicht == "historie" else "Running-History", (30, 90, 160))
-    button(BTN_NEUSTART, "Neustart", (200, 60, 60))
+    py5.no_stroke()
+    button(BTN_HISTORIE, "Zurück" if ansicht == "historie" else "Running-History", AKZENT)
+    button(BTN_NEUSTART, "Neustart", (FEHLER))
     if bestaetigung:
         zeichne_dialog()
 
