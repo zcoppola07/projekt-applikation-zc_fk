@@ -10,6 +10,7 @@ BREITE, HOEHE, ZOOM = 500, 320, 2.0
 KOPF_HOEHE, STUFEN, PRO_SEITE = 48, 8, 5
 FRAGEN = ["Aktuelle 2km-Zeit (mm:ss):", "Zielzeit (mm:ss):", "Neuer Lauf (mm:ss):"]
 
+#Farbpalette
 HINTERGRUND = (15, 23, 42)
 KARTE = (30, 41, 59)
 TEXT = (241, 245, 249)
@@ -18,27 +19,30 @@ ERFOLG = (52, 211, 153)
 FEHLER = (248, 113, 113)
 NEUTRAL = (51, 65, 85)
 
+#Klickbereiche
 BTN_HISTORIE = (250, 10, 130, 28)
 BTN_NEUSTART = (395, 10, 95, 28)
-BTN_PROFILE = (20, 3, 64, 17)
+BTN_PROFILE = (20, 3, 64, 17) #Wird in zeichne_kopfleiste() je nach Namenslänge neu berechnet
 BTN_NEU = (20, 65, 150, 28)
 BTN_ZURUECK = (20, 282, 95, 28)
 BTN_WEITER = (385, 282, 95, 28)
 DLG_JA = (120, 170, 100, 35)
 DLG_NEIN = (280, 170, 100, 35)
 
-profile = {}  # Name -> [Startzeit, Zielzeit, weitere Laufzeiten]
+profile = {}  # Name -> Startzeit, Zielzeit, weitere Laufzeiten
 name, eingabe, meldung = "", "", ""
 zeiten = []
 ansicht, seite, figur_pos = "profile", 0, 0.0
 # None = kein Dialog; "" = Neustart; sonst Name des zu löschenden Profils
 dialog = None
+# Fehlertext für die Anzeige; speichern_gesperrt verhindert das Überschreiben einer defekten Datei
 speicherfehler, speichern_gesperrt = "", False
 
 
 # 2. Laufzeiten und Datenspeicherung
 def sek(text):
     """Wandelt mm:ss in Sekunden um; None bei falschem Format."""
+    #Minuten beliebig lang, Sekunden müssen 00-59 sein
     m = re.fullmatch(r"(\d+):([0-5]\d)", text.strip())
     return int(m[1]) * 60 + int(m[2]) if m else None
 
@@ -48,9 +52,10 @@ def txt(s):
 
 
 def aktuelle_zeit():
+    #Letzter Lauf, falls vorhanden, sonst die Startzeit
     return zeiten[-1] if len(zeiten) > 2 else zeiten[0]
 
-
+#Anteil des Weges von Start zu Ziel
 def fortschritt():
     start, ziel = zeiten[:2]
     return max(0, min(1, (start - aktuelle_zeit()) / (start - ziel)))
@@ -58,9 +63,11 @@ def fortschritt():
 
 def speichern():
     global speicherfehler
-    if speichern_gesperrt:
+    if speichern_gesperrt: #Datei war defekt, nicht überschreiben
         return False
     try:
+        # Erst in eine Temp-Datei schreiben und dann ersetzen:
+        # So bleibt die alte Datei intakt, falls das Schreiben abbricht.
         temp = DATEI.with_suffix(".json.tmp")
         temp.write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(DATEI)
@@ -71,17 +78,20 @@ def speichern():
         return False
 
 
+#Prüft die Zeiten auf ganze Zahlen, sobald ein Ziel existiert muss es kleiner als der Start sein
 def gueltige_zeiten(werte):
     return (isinstance(werte, list)
             and all(type(t) is int and t >= 0 for t in werte)
             and (len(werte) < 2 or werte[1] < werte[0]))
 
 
+#Lädt Profile beim Start, notfalls werden Daten aus dem alten format Übernommen
 def laden():
     global speicherfehler, speichern_gesperrt
     if DATEI.exists():
         try:
             daten = json.loads(DATEI.read_text(encoding="utf-8"))
+            #Struktur wird geprüft, dass kaputte Daten das Programm nicht zum Absturz bringen
             if not isinstance(daten, dict) or not all(
                 n.strip() and gueltige_zeiten(w) for n, w in daten.items()
             ):
@@ -104,7 +114,7 @@ def laden():
         speicherfehler = "Alte Laufdaten nicht lesbar."
 
 
-# 3. Profile, Eingaben und Dialoge
+#Profile, Eingaben und Dialoge
 def profil_waehlen(person=""):
     global name, zeiten, eingabe, meldung, ansicht, figur_pos
     name, zeiten = person, profile[person] if person else []
@@ -117,10 +127,12 @@ def seitenzahl():
 
 
 def sichtbare_profile():
+    # Alphabetisch (ohne Gross-/Kleinschreibung) sortiert, dann die aktuelle Seite ausschneiden
     start = seite * PRO_SEITE
     return sorted(profile, key=str.casefold)[start:start + PRO_SEITE]
 
 
+#Ja/Nein Bestätigungsdialog für z.B. Neustart
 def dialog_antwort(ja):
     global dialog, name, zeiten, seite, figur_pos, eingabe, meldung
     if ja and dialog == "":
@@ -138,6 +150,7 @@ def dialog_antwort(ja):
     dialog = None
 
 
+#Feedback je nachdem, ob man schneller war oder nicht
 def lauf_feedback(zeit):
     vorher = zeiten[-2] if len(zeiten) > 3 else zeiten[0]
     if zeit <= zeiten[1]:
@@ -149,6 +162,7 @@ def lauf_feedback(zeit):
     return f"{zeit - vorher} s langsamer. Kopf hoch!"
 
 
+#Bestätigung der Einstiegsfragen mit Enter
 def bestaetigen():
     global eingabe, meldung
     if not name:
@@ -175,7 +189,7 @@ def bestaetigen():
     speichern()
 
 
-# 4. Gemeinsame Zeichen- und Klickfunktionen
+#Gemeinsame Zeichen- und Klickfunktionen
 def schrift(inhalt, x, y, farbe=TEXT, groesse=18):
     py5.fill(*farbe)
     py5.text_size(groesse)
@@ -193,6 +207,7 @@ def button(feld, beschriftung, farbe):
     schrift(beschriftung, x + 12, y + h - 9, HINTERGRUND, 14)
 
 
+#Liegt die Maus im Feld?
 def im_feld(feld):
     x, y, w, h = feld
     mx, my = py5.mouse_x / ZOOM, py5.mouse_y / ZOOM
@@ -229,7 +244,7 @@ def zeichne_treppe():
     schrift(txt(aktuelle_zeit()), fx - 14, fy - 40, TEXT, 12)
 
 
-# 5. Ansichten
+#Ansichten
 def zeichne_eingabe():
     schrift(FRAGEN[min(len(zeiten), 2)] if name else "Name der Person:", 20, 80)
     schrift(eingabe + "|", 20, 112)
@@ -239,6 +254,7 @@ def zeichne_eingabe():
         zeichne_treppe()
 
 
+#Zeichnen des Running-History Diagramms
 def zeichne_historie():
     if len(zeiten) < 2:
         schrift("Noch keine Daten.", 20, 80)
@@ -328,7 +344,7 @@ def zeichne_kopfleiste():
         button(BTN_NEUSTART, "Neustart", FEHLER)
 
 
-# 6. py5-Hauptfunktionen und Bedienung
+#py5-Hauptfunktionen und Bedienung
 def setup():
     py5.size(int(BREITE * ZOOM), int(HOEHE * ZOOM))
     py5.text_size(18)
