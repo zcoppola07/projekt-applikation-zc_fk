@@ -377,9 +377,6 @@ def key_pressed():
         if k.lower() in ("j", "n"):
             dialog_antwort(k.lower() == "j")
         return
-    if name and ansicht != "profile" and k.lower() == "n":
-        dialog = ""
-        return
     if ansicht != "eingabe":
         return
     if k in ("\n", "\r"):
