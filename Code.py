@@ -1,3 +1,35 @@
+
+# ============================================================
+# Nutzung und Deklaration von KI
+# ============================================================
+# Eingesetzte KI-Systeme: Claude, Modell Claude Sonnet 5.5
+# ChatGPT +
+#
+# Ideenfindung und Konzeption:
+#   Idee von uns. Claude schlug eine Programmstruktur mit Zuständen vor und
+#   lieferte Ideen für die Gestaltung (Farbpaletten, Kopfleiste, Historie).
+#   Vorschläge wurden geprüft und von uns ausgewählt.
+# Erstellung von Programmcode:
+#   Erste funktionierende Version, vereinfachte Version und Strukturzusammenfügung
+#   (draw, key_pressed, mouse_pressed), Zoom, dunkle Farbpalette, Kopfleiste.
+#   ChatGPT -> Profilverwaltung, Animation der Fortschrittstreppe
+#   Speicherung als JSON-Datei
+#   Den Code haben wir eingebaut.
+# Korrekturen von Code-Bausteinen:
+#   Fehlersuche bei size(), Mausposition bei Zoom, doppelter Skalierung und
+#   Enter im Bestätigungsdialog.
+# Interpretation von Code:
+#   Claude hat den Code gelesen und Fehler erklärt.
+# Erstellung von Visualisierungen:
+#   Vorschaubilder der Farbpaletten, Schriften und Kopfleiste
+# Text- / Code-Formulierung:
+#  teilweise Code-Kommentare, Komprimierung von Codetexten
+# Überarbeitung und Korrektur:
+#   Vereinfachung und Umstrukturierung des Codes, Wechsel des Speicherformats
+#   (auf unsere Anregung), Verbesserungsvorschläge nach Prüfung.
+# Weitere Einsatzbereiche:
+# Claude: Tipps zu GitHub, Vorschläge für Fenstergrösse.
+# ============================================================
 import json
 import re
 from pathlib import Path
