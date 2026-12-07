@@ -36,6 +36,7 @@ eingabe = ""
 meldung = ""
 ansicht = "profile"
 bestaetigung = False
+loeschprofil = None     # Name des zu löschenden Profils
 figur_pos = 0.0
 seite = 0
 speicherfehler = ""
@@ -137,6 +138,37 @@ def neustart():
     zeiten.clear()
     eingabe, meldung, ansicht, bestaetigung = "", "", "eingabe", False
     speichern()
+
+
+def profil_loeschen():
+    global loeschprofil, bestaetigung, seite, name, zeiten, eingabe, meldung, figur_pos
+    if loeschprofil not in profile:
+        loeschprofil, bestaetigung = None, False
+        return
+
+    person = loeschprofil
+    alte_zeiten = profile.pop(person)
+    speichern()
+    if speicherfehler:
+        profile[person] = alte_zeiten
+    elif name == person:
+        name, zeiten = "", []
+        eingabe, meldung, figur_pos = "", "", 0.0
+
+    seite = min(seite, max(0, (len(profile) - 1) // PRO_SEITE))
+    loeschprofil, bestaetigung = None, False
+
+
+def dialog_ja():
+    if loeschprofil is not None:
+        profil_loeschen()
+    else:
+        neustart()
+
+
+def dialog_nein():
+    global bestaetigung, loeschprofil
+    bestaetigung, loeschprofil = False, None
 
 
 def bestaetigen():
@@ -297,6 +329,10 @@ def profil_feld(i):
     return (20, 102 + i * 34, 460, 30)
 
 
+def loesch_feld(i):
+    return (405, 104 + i * 34, 73, 26)
+
+
 def zeichne_profile():
     button(BTN_NEU, "+ Neue Person", ERFOLG)
     py5.fill(*TEXT)
@@ -310,7 +346,8 @@ def zeichne_profile():
         py5.text_size(14)
         py5.text(person, 32, feld[1] + 20)
         py5.fill(*AKZENT)
-        py5.text(f"{max(0, len(profile[person]) - 2)} Läufe", 395, feld[1] + 20)
+        py5.text(f"{max(0, len(profile[person]) - 2)} Läufe", 330, feld[1] + 20)
+        button(loesch_feld(i), "Löschen", FEHLER)
     if not profile:
         py5.fill(*TEXT)
         py5.text("Noch keine Personen erfasst.", 20, 140)
@@ -331,8 +368,12 @@ def zeichne_dialog():
     py5.rect(100, 100, 300, 130)
     py5.fill(*TEXT)
     py5.text_size(14)
-    py5.text("Laufzeiten dieser Person löschen?", 120, 132)
-    py5.text(name, 120, 153)
+    if loeschprofil is not None:
+        py5.text("Profil und alle Laufzeiten löschen?", 120, 132)
+        py5.text(loeschprofil, 120, 153)
+    else:
+        py5.text("Laufzeiten dieser Person löschen?", 120, 132)
+        py5.text(name, 120, 153)
     button(DLG_JA, "Ja", ERFOLG)
     button(DLG_NEIN, "Nein", FEHLER)
 
@@ -393,9 +434,9 @@ def key_pressed():
     k = py5.key
     if bestaetigung:
         if k in ("j", "J"):
-            neustart()
+            dialog_ja()
         elif k in ("n", "N"):
-            bestaetigung = False
+            dialog_nein()
     elif ansicht == "eingabe" and not name:
         if k in ("\n", "\r"):
             bestaetigen()
@@ -415,12 +456,12 @@ def key_pressed():
 
 
 def mouse_pressed():
-    global ansicht, bestaetigung, seite
+    global ansicht, bestaetigung, seite, loeschprofil
     if bestaetigung:
         if im_feld(DLG_JA):
-            neustart()
+            dialog_ja()
         elif im_feld(DLG_NEIN):
-            bestaetigung = False
+            dialog_nein()
     elif ansicht == "profile":
         if im_feld(BTN_NEU):
             neues_profil()
@@ -430,6 +471,10 @@ def mouse_pressed():
             seite += 1
         else:
             for i, person in enumerate(sichtbare_profile()):
+                if im_feld(loesch_feld(i)):
+                    loeschprofil = person
+                    bestaetigung = True
+                    break
                 if im_feld(profil_feld(i)):
                     profil_waehlen(person)
                     break
@@ -442,4 +487,3 @@ def mouse_pressed():
 
 
 py5.run_sketch()
-
