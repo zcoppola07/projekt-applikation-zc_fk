@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 import py5
 
-# 1. Einstellungen und Programmzustand
+#Einstellungen und Programmzustand
 ORDNER = Path(__file__).resolve().parent
 DATEI = ORDNER / "lauf_profile.json"
 BREITE, HOEHE, ZOOM = 500, 320, 2.0
@@ -39,7 +39,7 @@ dialog = None
 speicherfehler, speichern_gesperrt = "", False
 
 
-# 2. Laufzeiten und Datenspeicherung
+#Laufzeiten und Datenspeicherung
 def sek(text):
     """Wandelt mm:ss in Sekunden um; None bei falschem Format."""
     #Minuten beliebig lang, Sekunden müssen 00-59 sein
