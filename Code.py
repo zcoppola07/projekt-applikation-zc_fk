@@ -1,13 +1,23 @@
-import os
-import re
 import json
+import re
+from pathlib import Path
 import py5
 
-ORDNER = os.path.dirname(os.path.abspath(__file__))
-DATEI = os.path.join(ORDNER, "lauf_profile.json")
+# 1. Einstellungen und Programmzustand
+ORDNER = Path(__file__).resolve().parent
+DATEI = ORDNER / "lauf_profile.json"
+BREITE, HOEHE, ZOOM = 500, 320, 2.0
+KOPF_HOEHE, STUFEN, PRO_SEITE = 48, 8, 5
 FRAGEN = ["Aktuelle 2km-Zeit (mm:ss):", "Zielzeit (mm:ss):", "Neuer Lauf (mm:ss):"]
-BREITE, HOEHE = (500, 320)
-ZOOM = 2.0
+
+HINTERGRUND = (15, 23, 42)
+KARTE = (30, 41, 59)
+TEXT = (241, 245, 249)
+AKZENT = (56, 189, 248)
+ERFOLG = (52, 211, 153)
+FEHLER = (248, 113, 113)
+NEUTRAL = (51, 65, 85)
+
 BTN_HISTORIE = (250, 10, 130, 28)
 BTN_NEUSTART = (395, 10, 95, 28)
 BTN_PROFILE = (20, 3, 64, 17)
@@ -16,35 +26,19 @@ BTN_ZURUECK = (20, 282, 95, 28)
 BTN_WEITER = (385, 282, 95, 28)
 DLG_JA = (120, 170, 100, 35)
 DLG_NEIN = (280, 170, 100, 35)
-KOPF_HOEHE = 48
-STUFEN = 8
-PRO_SEITE = 5
 
-# Farbpalette dunkel
-HINTERGRUND = (15, 23, 42)
-KARTE       = (30, 41, 59)
-TEXT        = (241, 245, 249)
-AKZENT      = (56, 189, 248)
-ERFOLG      = (52, 211, 153)
-FEHLER      = (248, 113, 113)
-NEUTRAL     = (51, 65, 85)
-
-profile = {}           # Name -> Liste der Zeiten
-name = ""
+profile = {}  # Name -> [Startzeit, Zielzeit, weitere Laufzeiten]
+name, eingabe, meldung = "", "", ""
 zeiten = []
-eingabe = ""
-meldung = ""
-ansicht = "profile"
-bestaetigung = False
-loeschprofil = None     # Name des zu löschenden Profils
-figur_pos = 0.0
-seite = 0
-speicherfehler = ""
-speichern_gesperrt = False
+ansicht, seite, figur_pos = "profile", 0, 0.0
+# None = kein Dialog; "" = Neustart; sonst Name des zu löschenden Profils
+dialog = None
+speicherfehler, speichern_gesperrt = "", False
 
 
+# 2. Laufzeiten und Datenspeicherung
 def sek(text):
-    """'10:30' -> 630 (None bei falschem Format)."""
+    """Wandelt mm:ss in Sekunden um; None bei falschem Format."""
     m = re.fullmatch(r"(\d+):([0-5]\d)", text.strip())
     return int(m[1]) * 60 + int(m[2]) if m else None
 
@@ -58,21 +52,23 @@ def aktuelle_zeit():
 
 
 def fortschritt():
-    start, ziel = zeiten[0], zeiten[1]
+    start, ziel = zeiten[:2]
     return max(0, min(1, (start - aktuelle_zeit()) / (start - ziel)))
 
 
 def speichern():
     global speicherfehler
     if speichern_gesperrt:
-        return
+        return False
     try:
-        with open(DATEI + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(profile, f, ensure_ascii=False, indent=2)
-        os.replace(DATEI + ".tmp", DATEI)
+        temp = DATEI.with_suffix(".json.tmp")
+        temp.write_text(json.dumps(profile, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(DATEI)
         speicherfehler = ""
+        return True
     except OSError:
         speicherfehler = "Speichern fehlgeschlagen!"
+        return False
 
 
 def gueltige_zeiten(werte):
@@ -83,10 +79,9 @@ def gueltige_zeiten(werte):
 
 def laden():
     global speicherfehler, speichern_gesperrt
-    if os.path.exists(DATEI):
+    if DATEI.exists():
         try:
-            with open(DATEI, encoding="utf-8") as f:
-                daten = json.load(f)
+            daten = json.loads(DATEI.read_text(encoding="utf-8"))
             if not isinstance(daten, dict) or not all(
                 n.strip() and gueltige_zeiten(w) for n, w in daten.items()
             ):
@@ -97,78 +92,61 @@ def laden():
             speichern_gesperrt = True
         return
 
-    # Alte Daten einmalig übernehmen, ohne die alten Dateien zu löschen.
-    alte_datei = os.path.join(ORDNER, "lauf_daten.txt")
-    alte_namen = os.path.join(ORDNER, "name.txt")
+    # Alte Einzelprofile übernehmen, ohne ihre Dateien zu löschen.
+    alte_namen, alte_datei = ORDNER / "name.txt", ORDNER / "lauf_daten.txt"
     try:
-        alter_name = ""
-        if os.path.exists(alte_namen):
-            with open(alte_namen, encoding="utf-8") as f:
-                alter_name = f.read().strip()
-        werte = []
-        if os.path.exists(alte_datei):
-            with open(alte_datei, encoding="utf-8") as f:
-                werte = [sek(zeile) for zeile in f.read().splitlines()]
-        if gueltige_zeiten(werte) and (alter_name or werte):
-            profile[alter_name or "Bisheriges Profil"] = werte
+        person = alte_namen.read_text(encoding="utf-8").strip() if alte_namen.exists() else ""
+        werte = [sek(z) for z in alte_datei.read_text(encoding="utf-8").splitlines()] if alte_datei.exists() else []
+        if gueltige_zeiten(werte) and (person or werte):
+            profile[person or "Bisheriges Profil"] = werte
             speichern()
     except OSError:
         speicherfehler = "Alte Laufdaten nicht lesbar."
 
 
-def profil_waehlen(person):
+# 3. Profile, Eingaben und Dialoge
+def profil_waehlen(person=""):
     global name, zeiten, eingabe, meldung, ansicht, figur_pos
-    name = person
-    zeiten = profile[name]
+    name, zeiten = person, profile[person] if person else []
     eingabe, meldung, ansicht = "", "", "eingabe"
     figur_pos = fortschritt() * (STUFEN - 1) if len(zeiten) >= 2 else 0.0
 
 
-def neues_profil():
-    global name, zeiten, eingabe, meldung, ansicht, figur_pos
-    name = ""
-    zeiten = []
-    eingabe, meldung, ansicht = "", "", "eingabe"
-    figur_pos = 0.0
+def seitenzahl():
+    return max(1, (len(profile) + PRO_SEITE - 1) // PRO_SEITE)
 
 
-def neustart():
-    global eingabe, meldung, ansicht, bestaetigung, figur_pos
-    figur_pos = 0.0
-    zeiten.clear()
-    eingabe, meldung, ansicht, bestaetigung = "", "", "eingabe", False
-    speichern()
+def sichtbare_profile():
+    start = seite * PRO_SEITE
+    return sorted(profile, key=str.casefold)[start:start + PRO_SEITE]
 
 
-def profil_loeschen():
-    global loeschprofil, bestaetigung, seite, name, zeiten, eingabe, meldung, figur_pos
-    if loeschprofil not in profile:
-        loeschprofil, bestaetigung = None, False
-        return
-
-    person = loeschprofil
-    alte_zeiten = profile.pop(person)
-    speichern()
-    if speicherfehler:
-        profile[person] = alte_zeiten
-    elif name == person:
-        name, zeiten = "", []
-        eingabe, meldung, figur_pos = "", "", 0.0
-
-    seite = min(seite, max(0, (len(profile) - 1) // PRO_SEITE))
-    loeschprofil, bestaetigung = None, False
+def dialog_antwort(ja):
+    global dialog, name, zeiten, seite, figur_pos, eingabe, meldung
+    if ja and dialog == "":
+        zeiten.clear()
+        profil_waehlen(name)
+        speichern()
+    elif ja and dialog in profile:
+        alte_zeiten = profile.pop(dialog)
+        if not speichern():
+            profile[dialog] = alte_zeiten
+        elif name == dialog:
+            name, zeiten = "", []
+            eingabe, meldung, figur_pos = "", "", 0.0
+        seite = min(seite, seitenzahl() - 1)
+    dialog = None
 
 
-def dialog_ja():
-    if loeschprofil is not None:
-        profil_loeschen()
-    else:
-        neustart()
-
-
-def dialog_nein():
-    global bestaetigung, loeschprofil
-    bestaetigung, loeschprofil = False, None
+def lauf_feedback(zeit):
+    vorher = zeiten[-2] if len(zeiten) > 3 else zeiten[0]
+    if zeit <= zeiten[1]:
+        return "Ziel erreicht! Super!"
+    if zeit < vorher:
+        return f"Schneller! {vorher - zeit} s besser."
+    if zeit == vorher:
+        return "Gleiche Zeit. Dranbleiben!"
+    return f"{zeit - vorher} s langsamer. Kopf hoch!"
 
 
 def bestaetigen():
@@ -178,37 +156,41 @@ def bestaetigen():
         if not person:
             meldung = "Bitte einen Namen eingeben."
             return
-        # Gleiche Namen nicht versehentlich überschreiben.
         if any(n.casefold() == person.casefold() for n in profile):
             meldung = "Name existiert bereits. Bitte unterscheiden."
             return
         profile[person] = []
         profil_waehlen(person)
-        speichern()
-        return
-
-    zeit = sek(eingabe)
-    if zeit is None:
-        meldung = "Format: mm:ss, z.B. 10:30"
-        return
-    if len(zeiten) == 1 and zeit >= zeiten[0]:
-        meldung = "Ziel muss schneller als der Start sein."
-        return
-
-    zeiten.append(zeit)
-    meldung = ""
-    if len(zeiten) > 2:
-        vorher = zeiten[-2] if len(zeiten) > 3 else zeiten[0]
-        if zeit <= zeiten[1]:
-            meldung = "Ziel erreicht! Super!"
-        elif zeit < vorher:
-            meldung = f"Schneller! {vorher - zeit} s besser."
-        elif zeit == vorher:
-            meldung = "Gleiche Zeit. Dranbleiben!"
-        else:
-            meldung = f"{zeit - vorher} s langsamer. Kopf hoch!"
-    eingabe = ""
+    else:
+        zeit = sek(eingabe)
+        if zeit is None:
+            meldung = "Format: mm:ss, z.B. 10:30"
+            return
+        if len(zeiten) == 1 and zeit >= zeiten[0]:
+            meldung = "Ziel muss schneller als der Start sein."
+            return
+        zeiten.append(zeit)
+        meldung = lauf_feedback(zeit) if len(zeiten) > 2 else ""
+        eingabe = ""
     speichern()
+
+
+# 4. Gemeinsame Zeichen- und Klickfunktionen
+def schrift(inhalt, x, y, farbe=TEXT, groesse=18):
+    py5.fill(*farbe)
+    py5.text_size(groesse)
+    py5.text(inhalt, x, y)
+
+
+def flaeche(feld, farbe):
+    py5.fill(*farbe)
+    py5.rect(*feld)
+
+
+def button(feld, beschriftung, farbe):
+    x, y, w, h = feld
+    flaeche(feld, farbe)
+    schrift(beschriftung, x + 12, y + h - 9, HINTERGRUND, 14)
 
 
 def im_feld(feld):
@@ -217,13 +199,8 @@ def im_feld(feld):
     return x <= mx <= x + w and y <= my <= y + h
 
 
-def button(feld, beschriftung, farbe):
-    py5.fill(*farbe)
-    py5.rect(*feld)
-    py5.fill(*HINTERGRUND)
-    py5.text_size(14)
-    py5.text(beschriftung, feld[0] + 12, feld[1] + feld[3] - 9)
-    py5.text_size(18)
+def profil_felder(i):
+    return (20, 102 + i * 34, 460, 30), (405, 104 + i * 34, 73, 26)
 
 
 def strichmaennchen(x, y):
@@ -232,10 +209,9 @@ def strichmaennchen(x, y):
     py5.no_fill()
     py5.circle(x, y - 30, 10)
     py5.line(x, y - 25, x, y - 12)
-    py5.line(x, y - 20, x - 7, y - 14)
-    py5.line(x, y - 20, x + 7, y - 14)
-    py5.line(x, y - 12, x - 5, y)
-    py5.line(x, y - 12, x + 5, y)
+    for richtung in (-1, 1):
+        py5.line(x, y - 20, x + richtung * 7, y - 14)
+        py5.line(x, y - 12, x + richtung * 5, y)
     py5.no_stroke()
     py5.stroke_weight(1)
 
@@ -244,180 +220,115 @@ def zeichne_treppe():
     global figur_pos
     x0, basis, b, h = 100, 310, 40, 15
     for i in range(STUFEN):
-        py5.fill(*(ERFOLG if i == STUFEN - 1 else NEUTRAL))
-        py5.rect(x0 + i * b, basis - (i + 1) * h, b, (i + 1) * h)
-
-    ziel_pos = fortschritt() * (STUFEN - 1)
-    figur_pos += (ziel_pos - figur_pos) * 0.1
-    fx = x0 + figur_pos * b + b / 2
-    fy = basis - (figur_pos + 1) * h
+        flaeche((x0 + i * b, basis - (i + 1) * h, b, (i + 1) * h),
+                ERFOLG if i == STUFEN - 1 else NEUTRAL)
+    figur_pos += (fortschritt() * (STUFEN - 1) - figur_pos) * 0.1
+    fx, fy = x0 + figur_pos * b + b / 2, basis - (figur_pos + 1) * h
     strichmaennchen(fx, fy)
-
-    py5.text_size(12)
-    py5.fill(*ERFOLG)
-    py5.text(f"Ziel {txt(zeiten[1])}", x0 + STUFEN * b + 5, basis - STUFEN * h + 12)
-    py5.fill(*TEXT)
-    py5.text(txt(aktuelle_zeit()), fx - 14, fy - 40)
-    py5.text_size(18)
+    schrift(f"Ziel {txt(zeiten[1])}", x0 + STUFEN * b + 5, basis - STUFEN * h + 12, ERFOLG, 12)
+    schrift(txt(aktuelle_zeit()), fx - 14, fy - 40, TEXT, 12)
 
 
+# 5. Ansichten
 def zeichne_eingabe():
-    py5.fill(*TEXT)
-    py5.text(FRAGEN[min(len(zeiten), 2)] if name else "Name der Person:", 20, 80)
-    py5.text(eingabe + "|", 20, 112)
-    py5.fill(*AKZENT)
-    py5.text(meldung, 20, 150)
+    schrift(FRAGEN[min(len(zeiten), 2)] if name else "Name der Person:", 20, 80)
+    schrift(eingabe + "|", 20, 112)
+    schrift(meldung, 20, 150, AKZENT)
     if name and len(zeiten) >= 2:
-        py5.fill(*TEXT)
-        py5.text_size(14)
-        py5.text(f"{txt(zeiten[0])} -> {txt(zeiten[1])}   Läufe: {len(zeiten) - 2}", 20, 180)
-        py5.text_size(18)
+        schrift(f"{txt(zeiten[0])} -> {txt(zeiten[1])}   Läufe: {len(zeiten) - 2}", 20, 180, TEXT, 14)
         zeichne_treppe()
 
 
 def zeichne_historie():
-    py5.fill(*TEXT)
     if len(zeiten) < 2:
-        py5.text("Noch keine Daten.", 20, 80)
+        schrift("Noch keine Daten.", 20, 80)
         return
-
-    werte = zeiten[:1] + zeiten[2:]
-    ziel = zeiten[1]
+    werte, ziel = zeiten[:1] + zeiten[2:], zeiten[1]
     tief, hoch = min(werte + [ziel]) - 10, max(werte) + 10
     x0, x1, y0, y1 = 60, 470, 70, 250
-
-    def x_pos(i):
-        return x0 + (x1 - x0) * i / max(1, len(werte) - 1)
 
     def y_pos(t):
         return py5.remap(t, tief, hoch, y0, y1)
 
+    punkte = [(x0 + (x1 - x0) * i / max(1, len(werte) - 1), y_pos(t))
+              for i, t in enumerate(werte)]
     py5.stroke(*NEUTRAL)
     py5.line(x0, y0, x0, y1)
     py5.line(x0, y1, x1, y1)
     py5.stroke(*ERFOLG)
     py5.line(x0, y_pos(ziel), x1, y_pos(ziel))
-
     py5.stroke(*AKZENT)
     py5.stroke_weight(2)
     py5.no_fill()
     py5.begin_shape()
-    for i, t in enumerate(werte):
-        py5.vertex(x_pos(i), y_pos(t))
+    for x, y in punkte:
+        py5.vertex(x, y)
     py5.end_shape()
-
     py5.stroke_weight(1)
     py5.stroke(*TEXT)
-    py5.text_size(12)
-    for i, t in enumerate(werte):
+    for i, (x, y) in enumerate(punkte):
         py5.fill(*ERFOLG)
-        py5.circle(x_pos(i), y_pos(t), 8)
-        py5.fill(*TEXT)
-        py5.text(txt(t), x_pos(i) - 12, y_pos(t) - 10)
-        py5.text("S" if i == 0 else str(i), x_pos(i) - 3, y1 + 16)
-    py5.fill(*ERFOLG)
-    py5.text(f"Ziel {txt(ziel)}", x0 + 5, y_pos(ziel) - 5)
-    py5.text_size(18)
-
-
-def sichtbare_profile():
-    namen = sorted(profile, key=str.casefold)
-    return namen[seite * PRO_SEITE:(seite + 1) * PRO_SEITE]
-
-
-def profil_feld(i):
-    return (20, 102 + i * 34, 460, 30)
-
-
-def loesch_feld(i):
-    return (405, 104 + i * 34, 73, 26)
+        py5.circle(x, y, 8)
+        schrift(txt(werte[i]), x - 12, y - 10, TEXT, 12)
+        schrift("S" if i == 0 else str(i), x - 3, y1 + 16, TEXT, 12)
+    schrift(f"Ziel {txt(ziel)}", x0 + 5, y_pos(ziel) - 5, ERFOLG, 12)
 
 
 def zeichne_profile():
     button(BTN_NEU, "+ Neue Person", ERFOLG)
-    py5.fill(*TEXT)
-    py5.text_size(14)
-    py5.text(f"{len(profile)} Personen | Profil auswählen", 190, 84)
+    schrift(f"{len(profile)} Personen | Profil auswählen", 190, 84, TEXT, 14)
     for i, person in enumerate(sichtbare_profile()):
-        feld = profil_feld(i)
-        py5.fill(*KARTE)
-        py5.rect(*feld)
-        py5.fill(*TEXT)
-        py5.text_size(14)
-        py5.text(person, 32, feld[1] + 20)
-        py5.fill(*AKZENT)
-        py5.text(f"{max(0, len(profile[person]) - 2)} Läufe", 330, feld[1] + 20)
-        button(loesch_feld(i), "Löschen", FEHLER)
+        feld, loeschfeld = profil_felder(i)
+        flaeche(feld, KARTE)
+        schrift(person, 32, feld[1] + 20, TEXT, 14)
+        schrift(f"{max(0, len(profile[person]) - 2)} Läufe", 330, feld[1] + 20, AKZENT, 14)
+        button(loeschfeld, "Löschen", FEHLER)
     if not profile:
-        py5.fill(*TEXT)
-        py5.text("Noch keine Personen erfasst.", 20, 140)
+        schrift("Noch keine Personen erfasst.", 20, 140, TEXT, 14)
     if seite > 0:
         button(BTN_ZURUECK, "Zurück", AKZENT)
-    if (seite + 1) * PRO_SEITE < len(profile):
+    if seite + 1 < seitenzahl():
         button(BTN_WEITER, "Weiter", AKZENT)
-    py5.fill(*TEXT)
-    py5.text_size(12)
-    py5.text(f"Seite {seite + 1} / {max(1, (len(profile) + PRO_SEITE - 1) // PRO_SEITE)}", 220, 302)
-    py5.text_size(18)
+    schrift(f"Seite {seite + 1} / {seitenzahl()}", 220, 302, TEXT, 12)
 
 
 def zeichne_dialog():
     py5.fill(0, 150)
     py5.rect(0, 0, BREITE, HOEHE)
-    py5.fill(*KARTE)
-    py5.rect(100, 100, 300, 130)
-    py5.fill(*TEXT)
-    py5.text_size(14)
-    if loeschprofil is not None:
-        py5.text("Profil und alle Laufzeiten löschen?", 120, 132)
-        py5.text(loeschprofil, 120, 153)
-    else:
-        py5.text("Laufzeiten dieser Person löschen?", 120, 132)
-        py5.text(name, 120, 153)
+    flaeche((100, 100, 300, 130), KARTE)
+    frage = "Profil und alle Laufzeiten löschen?" if dialog else "Laufzeiten dieser Person löschen?"
+    schrift(frage, 120, 132, TEXT, 14)
+    schrift(dialog or name, 120, 153, TEXT, 14)
     button(DLG_JA, "Ja", ERFOLG)
     button(DLG_NEIN, "Nein", FEHLER)
 
 
 def zeichne_kopfleiste():
     global BTN_PROFILE
-    py5.fill(*KARTE)
-    py5.rect(0, 0, BREITE, KOPF_HOEHE)
-    py5.fill(*AKZENT)
-    py5.rect(0, KOPF_HOEHE, BREITE, 2)
-    py5.fill(*TEXT)
+    flaeche((0, 0, BREITE, KOPF_HOEHE), KARTE)
+    flaeche((0, KOPF_HOEHE, BREITE, 2), AKZENT)
     if ansicht == "profile":
-        py5.text("2km Lauf-Tracker | Personen", 20, 30)
+        schrift("2km Lauf-Tracker | Personen", 20, 30)
         return
 
-    # Name als kleiner Übertitel
+    beschriftung = name or "Neue Person"
     py5.text_size(11)
-    py5.fill(*AKZENT)
-    beschriftung = name if name else "Neue Person"
-    if py5.text_width(beschriftung) > 155:
-        py5.text_size(8)
-    py5.text(beschriftung, 20, 15)
-
-    # Link direkt neben dem Namen, mit eigener Klickfläche
+    groesse = 8 if py5.text_width(beschriftung) > 155 else 11
+    schrift(beschriftung, 20, 15, AKZENT, groesse)
     link_x = min(180, 20 + py5.text_width(beschriftung) + 10)
-    py5.text_size(10)
-    link_breite = py5.text_width("Wechseln")
-    BTN_PROFILE = (link_x - 3, 3, link_breite + 6, 17)
-    py5.fill(*AKZENT)
-    py5.text("Wechseln", link_x, 15)
+    schrift("Wechseln", link_x, 15, AKZENT, 10)
+    breite = py5.text_width("Wechseln")
+    BTN_PROFILE = (link_x - 3, 3, breite + 6, 17)
     py5.stroke(*AKZENT)
-    py5.line(link_x, 17, link_x + link_breite, 17)
+    py5.line(link_x, 17, link_x + breite, 17)
     py5.no_stroke()
-
-    # Haupttitel
-    py5.text_size(18)
-    py5.fill(*TEXT)
-    py5.text("2km Lauf-Tracker" if ansicht == "eingabe" else "Running-History", 20, 37)
-
+    schrift("2km Lauf-Tracker" if ansicht == "eingabe" else "Running-History", 20, 37)
     if name:
         button(BTN_HISTORIE, "Zurück" if ansicht == "historie" else "Running-History", AKZENT)
         button(BTN_NEUSTART, "Neustart", FEHLER)
 
 
+# 6. py5-Hauptfunktionen und Bedienung
 def setup():
     py5.size(int(BREITE * ZOOM), int(HOEHE * ZOOM))
     py5.text_size(18)
@@ -437,70 +348,61 @@ def draw():
     py5.no_stroke()
     zeichne_kopfleiste()
     if speicherfehler:
-        py5.fill(*FEHLER)
-        py5.text_size(12)
-        py5.text(speicherfehler, 20, 280)
-        py5.text_size(18)
-    if bestaetigung:
+        schrift(speicherfehler, 20, 280, FEHLER, 12)
+    if dialog is not None:
         zeichne_dialog()
+    py5.text_size(18)
 
 
 def key_pressed():
-    global eingabe, bestaetigung, ansicht
+    global eingabe, dialog
     k = py5.key
-    if bestaetigung:
-        if k in ("j", "J"):
-            dialog_ja()
-        elif k in ("n", "N"):
-            dialog_nein()
-    elif ansicht == "eingabe" and not name:
-        if k in ("\n", "\r"):
-            bestaetigen()
-        elif k in ("\b", chr(127)):
-            eingabe = eingabe[:-1]
-        elif len(k) == 1 and (k.isalnum() or k in " -'.") and len(eingabe) < 30:
-            eingabe += k
-    elif ansicht != "profile" and name and k in ("n", "N"):
-        bestaetigung = True
-    elif ansicht == "eingabe":
-        if k in ("\n", "\r"):
-            bestaetigen()
-        elif k in ("\b", chr(127)):
-            eingabe = eingabe[:-1]
-        elif len(k) == 1 and k in "0123456789:" and len(eingabe) < 5:
+    if dialog is not None:
+        if k.lower() in ("j", "n"):
+            dialog_antwort(k.lower() == "j")
+        return
+    if name and ansicht != "profile" and k.lower() == "n":
+        dialog = ""
+        return
+    if ansicht != "eingabe":
+        return
+    if k in ("\n", "\r"):
+        bestaetigen()
+    elif k in ("\b", chr(127)):
+        eingabe = eingabe[:-1]
+    elif len(k) == 1:
+        erlaubt = k in "0123456789:" if name else k.isalnum() or k in " -'."
+        if erlaubt and len(eingabe) < (5 if name else 30):
             eingabe += k
 
 
 def mouse_pressed():
-    global ansicht, bestaetigung, seite, loeschprofil
-    if bestaetigung:
-        if im_feld(DLG_JA):
-            dialog_ja()
-        elif im_feld(DLG_NEIN):
-            dialog_nein()
+    global ansicht, dialog, seite
+    if dialog is not None:
+        if im_feld(DLG_JA) or im_feld(DLG_NEIN):
+            dialog_antwort(im_feld(DLG_JA))
     elif ansicht == "profile":
         if im_feld(BTN_NEU):
-            neues_profil()
+            profil_waehlen()
         elif im_feld(BTN_ZURUECK) and seite > 0:
             seite -= 1
-        elif im_feld(BTN_WEITER) and (seite + 1) * PRO_SEITE < len(profile):
+        elif im_feld(BTN_WEITER) and seite + 1 < seitenzahl():
             seite += 1
         else:
             for i, person in enumerate(sichtbare_profile()):
-                if im_feld(loesch_feld(i)):
-                    loeschprofil = person
-                    bestaetigung = True
+                feld, loeschfeld = profil_felder(i)
+                if im_feld(loeschfeld):
+                    dialog = person
                     break
-                if im_feld(profil_feld(i)):
+                if im_feld(feld):
                     profil_waehlen(person)
                     break
     elif im_feld(BTN_PROFILE):
         ansicht = "profile"
     elif name and im_feld(BTN_NEUSTART):
-        bestaetigung = True
+        dialog = ""
     elif name and im_feld(BTN_HISTORIE):
         ansicht = "historie" if ansicht == "eingabe" else "eingabe"
 
 
 py5.run_sketch()
-
