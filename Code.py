@@ -13,6 +13,7 @@ BTN_NEUSTART = (395, 10, 95, 28)
 DLG_JA = (120, 170, 100, 35)
 DLG_NEIN = (280, 170, 100, 35)
 KOPF_HOEHE = 48
+STUFEN = 8
 # Farbpalette dunkel
 HINTERGRUND = (15, 23, 42)
 KARTE       = (30, 41, 59)
@@ -26,6 +27,7 @@ eingabe = ""
 meldung = ""
 ansicht = "eingabe"      # "eingabe" oder "historie"
 bestaetigung = False     # True = Dialog ist offen
+figur_pos = 0.0          # aktuelle (animierte) Stufenposition des Männchens
 
 def sek(text):
     """'10:30' -> 630 (None bei falschem Format)."""
@@ -36,11 +38,13 @@ def sek(text):
 def txt(s):
     return f"{s // 60}:{s % 60:02d}"
 
+def aktuelle_zeit():
+    """Letzter Lauf, solange noch keiner eingetragen wurde die Startzeit."""
+    return zeiten[-1] if len(zeiten) > 2 else zeiten[0]
 
 def fortschritt():
     start, ziel = zeiten[0], zeiten[1]
-    beste = min(zeiten[:1] + zeiten[2:])
-    return max(0, min(1, (start - beste) / (start - ziel)))
+    return max(0, min(1, (start - aktuelle_zeit()) / (start - ziel)))
 
 
 def speichern():
@@ -60,7 +64,8 @@ def laden():
 
 
 def neustart():
-    global eingabe, meldung, ansicht, bestaetigung
+    global eingabe, meldung, ansicht, bestaetigung, figur_pos
+    figur_pos = 0.0
     zeiten.clear()
     eingabe, meldung, ansicht, bestaetigung = "", "", "eingabe", False
     if os.path.exists(DATEI):
@@ -107,6 +112,45 @@ def button(feld, beschriftung, farbe):
     py5.text(beschriftung, feld[0] + 12, feld[1] + feld[3] - 9)
     py5.text_size(18)
 
+def strichmaennchen(x, y):
+    """Zeichnet das Männchen mit den Füßen bei (x, y)."""
+    py5.stroke(*TEXT)
+    py5.stroke_weight(2)
+    py5.no_fill()
+    py5.circle(x, y - 30, 10)          # Kopf
+    py5.line(x, y - 25, x, y - 12)     # Körper
+    py5.line(x, y - 20, x - 7, y - 14) # Arme
+    py5.line(x, y - 20, x + 7, y - 14)
+    py5.line(x, y - 12, x - 5, y)      # Beine
+    py5.line(x, y - 12, x + 5, y)
+    py5.no_stroke()
+    py5.stroke_weight(1)
+    
+
+def zeichne_treppe():
+    global figur_pos
+    x0, basis, b, h = 100, 310, 40, 15
+
+    # Stufen
+    for i in range(STUFEN):
+        py5.fill(*(ERFOLG if i == STUFEN - 1 else NEUTRAL))
+        py5.rect(x0 + i * b, basis - (i + 1) * h, b, (i + 1) * h)
+
+    # Männchen sanft zur Zielstufe bewegen
+    ziel_pos = fortschritt() * (STUFEN - 1)
+    figur_pos += (ziel_pos - figur_pos) * 0.1
+    fx = x0 + figur_pos * b + b / 2
+    fy = basis - (figur_pos + 1) * h
+    strichmaennchen(fx, fy)
+
+    # Beschriftungen
+    py5.text_size(12)
+    py5.fill(*ERFOLG)
+    py5.text(f"Ziel {txt(zeiten[1])}", x0 + STUFEN * b + 5, basis - STUFEN * h + 12)
+    py5.fill(*TEXT)
+    py5.text(txt(aktuelle_zeit()), fx - 14, fy - 40)
+    py5.text_size(18)
+    
 
 def zeichne_eingabe():
     py5.fill(*TEXT)
@@ -115,12 +159,11 @@ def zeichne_eingabe():
     py5.fill(*AKZENT)
     py5.text(meldung, 20, 150)
     if len(zeiten) >= 2:
-        py5.fill(*NEUTRAL)
-        py5.rect(20, 185, 460, 25)
-        py5.fill(*ERFOLG)
-        py5.rect(20, 185, 460 * fortschritt(), 25)
         py5.fill(*TEXT)
-        py5.text(f"{txt(zeiten[0])} -> {txt(zeiten[1])}   Läufe: {len(zeiten) - 2}", 20, 240)
+        py5.text_size(14)
+        py5.text(f"{txt(zeiten[0])} -> {txt(zeiten[1])}   Läufe: {len(zeiten) - 2}", 20, 180)
+        py5.text_size(18)
+        zeichne_treppe()
 
 
 def zeichne_historie():
@@ -177,6 +220,8 @@ def zeichne_dialog():
     py5.text("Wirklich alles löschen?", 130, 140)
     button(DLG_JA, "Ja", ERFOLG)
     button(DLG_NEIN, "Nein", FEHLER)
+
+
 def zeichne_kopfleiste():
     py5.fill(*KARTE)
     py5.rect(0, 0, BREITE, KOPF_HOEHE)
