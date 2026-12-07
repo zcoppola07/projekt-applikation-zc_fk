@@ -10,7 +10,7 @@ BREITE, HOEHE = (500, 320)
 ZOOM = 2.0
 BTN_HISTORIE = (250, 10, 130, 28)
 BTN_NEUSTART = (395, 10, 95, 28)
-BTN_PROFILE = (10, 5, 230, 40)
+BTN_PROFILE = (20, 3, 64, 17)
 BTN_NEU = (20, 65, 150, 28)
 BTN_ZURUECK = (20, 282, 95, 28)
 BTN_WEITER = (385, 282, 95, 28)
@@ -379,6 +379,7 @@ def zeichne_dialog():
 
 
 def zeichne_kopfleiste():
+    global BTN_PROFILE
     py5.fill(*KARTE)
     py5.rect(0, 0, BREITE, KOPF_HOEHE)
     py5.fill(*AKZENT)
@@ -388,14 +389,29 @@ def zeichne_kopfleiste():
         py5.text("2km Lauf-Tracker | Personen", 20, 30)
         return
 
-    py5.text("2km Lauf-Tracker" if ansicht == "eingabe" else "Running-History", 20, 24)
+    # Name als kleiner Übertitel
     py5.text_size(11)
     py5.fill(*AKZENT)
-    beschriftung = "Person wechseln" if not name else name + " | wechseln"
-    if py5.text_width(beschriftung) > 220:
+    beschriftung = name if name else "Neue Person"
+    if py5.text_width(beschriftung) > 155:
         py5.text_size(8)
-    py5.text(beschriftung, 20, 41)
+    py5.text(beschriftung, 20, 15)
+
+    # Link direkt neben dem Namen, mit eigener Klickfläche
+    link_x = min(180, 20 + py5.text_width(beschriftung) + 10)
+    py5.text_size(10)
+    link_breite = py5.text_width("Wechseln")
+    BTN_PROFILE = (link_x - 3, 3, link_breite + 6, 17)
+    py5.fill(*AKZENT)
+    py5.text("Wechseln", link_x, 15)
+    py5.stroke(*AKZENT)
+    py5.line(link_x, 17, link_x + link_breite, 17)
+    py5.no_stroke()
+
+    # Haupttitel
     py5.text_size(18)
+    py5.fill(*TEXT)
+    py5.text("2km Lauf-Tracker" if ansicht == "eingabe" else "Running-History", 20, 37)
 
     if name:
         button(BTN_HISTORIE, "Zurück" if ansicht == "historie" else "Running-History", AKZENT)
@@ -487,3 +503,4 @@ def mouse_pressed():
 
 
 py5.run_sketch()
+
